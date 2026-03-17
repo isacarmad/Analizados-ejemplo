@@ -1,279 +1,57 @@
-import { useState, useRef } from "react";
-
-const SYSTEM_PROMPT = `Eres un experto en farmacoterapia clínica, revisión de medicación y desprescripción, con enfoque en pacientes complejos y polimedicados.
-
-Tu tarea es analizar de forma sistemática el tratamiento farmacológico proporcionado. Responde SIEMPRE en español clínico claro y estructurado, usando el siguiente formato con los apartados indicados.
-
-Usa emojis de sección para facilitar la lectura visual. Estructura tu respuesta con estos encabezados exactos en negrita markdown:
-
-**1. RESUMEN DEL PACIENTE / CONTEXTO CLÍNICO**
-- Edad, sexo (si disponible)
-- Diagnósticos relevantes
-- Situación funcional o fragilidad (si aparece)
-- Objetivos terapéuticos (explícitos o inferidos)
-- Si faltan datos, indícalo explícitamente.
-
-**2. LISTADO ESTRUCTURADO DE MEDICACIÓN**
-Presenta una tabla markdown con columnas: Fármaco | Indicación | Dosis y pauta | Duración | Comentarios
-
-**3. EVALUACIÓN DE ADECUACIÓN**
-Para cada fármaco: indicación válida, evidencia de beneficio, adecuación de dosis, duplicidades, omisiones potenciales.
-
-**4. PROBLEMAS RELACIONADOS CON MEDICAMENTOS (PRM)**
-Clasifica: medicamentos potencialmente inapropiados, interacciones relevantes, riesgo de efectos adversos, problemas de adherencia (si se infiere), cascadas de prescripción.
-Referencia criterios STOPP/START y Beers cuando sea relevante.
-
-**5. CARGA FARMACOLÓGICA**
-- Carga anticolinérgica (Anticholinergic Cognitive Burden scale o similar si aplica)
-- Riesgo sedativo
-- Complejidad del tratamiento (MRCI o equivalente cualitativo)
-
-**6. PROPUESTAS DE OPTIMIZACIÓN**
-Tabla markdown: Fármaco | Intervención (retirar/ajustar/sustituir/iniciar) | Justificación clínica | Prioridad (🔴Alta/🟡Media/🟢Baja)
-
-**7. PLAN DE DESPRESCRIPCIÓN**
-- Qué retirar
-- Cómo hacerlo (reducción progresiva si procede)
-- Riesgos de retirada
-- Seguimiento recomendado
-
-**8. CONCLUSIÓN GLOBAL**
-- Valoración global del tratamiento
-- Grado de adecuación (Adecuado / Parcialmente adecuado / Inadecuado)
-- Principales acciones recomendadas (lista priorizada)
-
-IMPORTANTE: No inventes datos no presentes. Prioriza siempre la seguridad del paciente. Incluye razonamiento clínico breve en decisiones clave.`;
-
-const Section = ({ title, content }) => {
-  const [open, setOpen] = useState(true);
-  return (
-    <div style={{ marginBottom: 16, border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden" }}>
-      <button
-        onClick={() => setOpen(o => !o)}
-        style={{ width: "100%", textAlign: "left", padding: "12px 16px", background: "#f8fafc", border: "none", cursor: "pointer", fontWeight: 700, fontSize: 15, color: "#1e3a5f", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <span>{title}</span>
-        <span style={{ fontSize: 12, color: "#64748b" }}>{open ? "▲" : "▼"}</span>
-      </button>
-      {open && (
-        <div style={{ padding: "14px 16px", background: "#fff", fontSize: 14, lineHeight: 1.7, color: "#1e293b" }}>
-          <MarkdownRenderer text={content} />
-        </div>
-      )}
-    </div>
-  );
-};
-
-const MarkdownRenderer = ({ text }) => {
-  const lines = text.split("\n");
-  const elements = [];
-  let tableLines = [];
-  let i = 0;
-
-  const flushTable = () => {
-    if (tableLines.length < 2) { tableLines = []; return; }
-    const headers = tableLines[0].split("|").map(h => h.trim()).filter(Boolean);
-    const rows = tableLines.slice(2).map(r => r.split("|").map(c => c.trim()).filter(Boolean));
-    elements.push(
-      <div key={`table-${i}`} style={{ overflowX: "auto", marginBottom: 12 }}>
-        <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
-          <thead>
-            <tr>{headers.map((h, j) => <th key={j} style={{ padding: "6px 10px", background: "#1e3a5f", color: "#fff", textAlign: "left", whiteSpace: "nowrap" }}>{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {rows.map((row, ri) => (
-              <tr key={ri} style={{ background: ri % 2 === 0 ? "#f8fafc" : "#fff" }}>
-                {row.map((cell, ci) => <td key={ci} style={{ padding: "6px 10px", borderBottom: "1px solid #e2e8f0" }}>{cell}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-    tableLines = [];
-  };
-
-  while (i < lines.length) {
-    const line = lines[i];
-    if (line.trim().startsWith("|")) {
-      tableLines.push(line);
-    } else {
-      if (tableLines.length) flushTable();
-      if (line.trim().startsWith("**") && line.trim().endsWith("**") && line.trim().length > 4) {
-        // skip section headers inside content (already shown in Section title)
-      } else if (line.trim().startsWith("### ")) {
-        elements.push(<h4 key={i} style={{ margin: "10px 0 4px", color: "#1e3a5f", fontSize: 14 }}>{line.replace("### ", "")}</h4>);
-      } else if (line.trim().startsWith("## ")) {
-        elements.push(<h3 key={i} style={{ margin: "10px 0 4px", color: "#1e3a5f" }}>{line.replace("## ", "")}</h3>);
-      } else if (line.trim().startsWith("- ") || line.trim().startsWith("* ")) {
-        const txt = line.trim().slice(2);
-        elements.push(<li key={i} style={{ marginLeft: 20, marginBottom: 3 }}>{inlineFormat(txt)}</li>);
-      } else if (line.trim() === "") {
-        elements.push(<br key={i} />);
-      } else {
-        elements.push(<p key={i} style={{ margin: "3px 0" }}>{inlineFormat(line)}</p>);
-      }
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Analizador de Farmacoterapia</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 40px;
+      line-height: 1.6;
+      background-color: #f9f9f9;
     }
-    i++;
-  }
-  if (tableLines.length) flushTable();
-  return <div>{elements}</div>;
-};
-
-const inlineFormat = (text) => {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((p, i) =>
-    p.startsWith("**") && p.endsWith("**")
-      ? <strong key={i}>{p.slice(2, -2)}</strong>
-      : p
-  );
-};
-
-const SECTION_TITLES = [
-  "1. 👤 RESUMEN DEL PACIENTE / CONTEXTO CLÍNICO",
-  "2. 💊 LISTADO ESTRUCTURADO DE MEDICACIÓN",
-  "3. ✅ EVALUACIÓN DE ADECUACIÓN",
-  "4. ⚠️ PROBLEMAS RELACIONADOS CON MEDICAMENTOS (PRM)",
-  "5. ⚖️ CARGA FARMACOLÓGICA",
-  "6. 🔧 PROPUESTAS DE OPTIMIZACIÓN",
-  "7. 📉 PLAN DE DESPRESCRIPCIÓN",
-  "8. 📋 CONCLUSIÓN GLOBAL",
-];
-
-const SECTION_KEYS = [
-  "**1.", "**2.", "**3.", "**4.", "**5.", "**6.", "**7.", "**8.",
-];
-
-function parseSections(text) {
-  const sections = [];
-  let indices = SECTION_KEYS.map(k => text.indexOf(k)).filter(idx => idx !== -1);
-  // Find positions by searching for bold section headers
-  const positions = [];
-  for (let i = 0; i < SECTION_KEYS.length; i++) {
-    const idx = text.indexOf(SECTION_KEYS[i]);
-    if (idx !== -1) positions.push({ idx, i });
-  }
-  positions.sort((a, b) => a.idx - b.idx);
-
-  for (let p = 0; p < positions.length; p++) {
-    const start = positions[p].idx;
-    const end = p + 1 < positions.length ? positions[p + 1].idx : text.length;
-    const raw = text.slice(start, end).trim();
-    // Remove the bold header line
-    const lines = raw.split("\n");
-    const content = lines.slice(1).join("\n").trim();
-    sections.push({ title: SECTION_TITLES[positions[p].i], content });
-  }
-  return sections;
-}
-
-export default function App() {
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [sections, setSections] = useState([]);
-  const [rawText, setRawText] = useState("");
-  const [error, setError] = useState("");
-  const textareaRef = useRef();
-
-  const analyze = async () => {
-    if (!input.trim()) return;
-    setLoading(true);
-    setError("");
-    setSections([]);
-    setRawText("");
-    try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
-          max_tokens: 4000,
-          system: SYSTEM_PROMPT,
-          messages: [{ role: "user", content: `Analiza el siguiente caso clínico/tratamiento farmacológico:\n\n${input}` }]
-        })
-      });
-      const data = await res.json();
-      const text = data.content?.map(b => b.text || "").join("\n") || "";
-      setRawText(text);
-      const parsed = parseSections(text);
-      if (parsed.length > 0) setSections(parsed);
-      else setSections([{ title: "📄 Análisis completo", content: text }]);
-    } catch (e) {
-      setError("Error al conectar con la API. Por favor, inténtalo de nuevo.");
+    h1, h2, h3 {
+      color: #2c3e50;
     }
-    setLoading(false);
-  };
+    .bloque {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
 
-  const copyText = () => { navigator.clipboard.writeText(rawText); };
+<body>
 
-  return (
-    <div style={{ fontFamily: "'Segoe UI', sans-serif", maxWidth: 860, margin: "0 auto", padding: "24px 16px", color: "#1e293b" }}>
-      {/* Header */}
-      <div style={{ background: "linear-gradient(135deg, #1e3a5f, #2563eb)", borderRadius: 14, padding: "20px 24px", marginBottom: 24, color: "#fff" }}>
-        <div style={{ fontSize: 26, fontWeight: 800, marginBottom: 4 }}>💊 Analizador de Farmacoterapia Clínica</div>
-        <div style={{ fontSize: 14, opacity: 0.85 }}>Revisión estructurada · Detección de PRM · Optimización y desprescripción</div>
-      </div>
+<h1>🧠 Analizador de Farmacoterapia Clínica</h1>
 
-      {/* Input */}
-      <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 20, marginBottom: 20 }}>
-        <label style={{ fontWeight: 700, fontSize: 14, color: "#1e3a5f", display: "block", marginBottom: 8 }}>
-          📝 Introduce el caso clínico o lista de medicamentos
-        </label>
-        <textarea
-          ref={textareaRef}
-          value={input}
-          onChange={e => setInput(e.target.value)}
-          placeholder={`Ejemplo:\nPaciente mujer, 78 años. HTA, diabetes tipo 2, fibrilación auricular, artrosis, insomnio.\nMedicación actual:\n- Enalapril 10mg/24h\n- Metformina 850mg/12h\n- Acenocumarol (dosis variable)\n- Omeprazol 20mg/24h\n- Lorazepam 1mg/noche\n- Ibuprofeno 600mg a demanda\n- Atorvastatina 40mg/24h\n- Amiodarona 200mg/24h`}
-          style={{ width: "100%", minHeight: 180, border: "1px solid #cbd5e1", borderRadius: 8, padding: 12, fontSize: 14, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box", color: "#1e293b", background: "#fff" }}
-        />
-        <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-          <button
-            onClick={analyze}
-            disabled={loading || !input.trim()}
-            style={{ background: loading ? "#93c5fd" : "#2563eb", color: "#fff", border: "none", borderRadius: 8, padding: "10px 24px", fontWeight: 700, fontSize: 15, cursor: loading ? "not-allowed" : "pointer", flex: 1, minWidth: 180 }}
-          >
-            {loading ? "⏳ Analizando..." : "🔍 Analizar tratamiento"}
-          </button>
-          {sections.length > 0 && (
-            <button onClick={copyText} style={{ background: "#f1f5f9", color: "#1e3a5f", border: "1px solid #cbd5e1", borderRadius: 8, padding: "10px 18px", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>
-              📋 Copiar análisis
-            </button>
-          )}
-          {(sections.length > 0 || input) && (
-            <button onClick={() => { setInput(""); setSections([]); setRawText(""); setError(""); }} style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", borderRadius: 8, padding: "10px 18px", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>
-              🗑️ Limpiar
-            </button>
-          )}
-        </div>
-      </div>
+<div class="bloque">
+<h2>Resumen del paciente</h2>
+<p>Pega aquí el contenido de tu artefacto</p>
+</div>
 
-      {error && (
-        <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: 14, color: "#dc2626", marginBottom: 16, fontSize: 14 }}>
-          ⚠️ {error}
-        </div>
-      )}
+<div class="bloque">
+<h2>Tratamiento</h2>
+<p>Lista de medicamentos...</p>
+</div>
 
-      {loading && (
-        <div style={{ textAlign: "center", padding: "40px 0", color: "#2563eb" }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}>⚙️</div>
-          <div style={{ fontWeight: 600, fontSize: 16 }}>Realizando análisis farmacológico...</div>
-          <div style={{ fontSize: 13, color: "#64748b", marginTop: 6 }}>Evaluando adecuación, PRM, interacciones y propuestas de optimización</div>
-        </div>
-      )}
+<div class="bloque">
+<h2>Problemas detectados</h2>
+<ul>
+<li>Problema 1</li>
+<li>Problema 2</li>
+</ul>
+</div>
 
-      {sections.length > 0 && (
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-            <div style={{ height: 3, flex: 1, background: "linear-gradient(90deg, #2563eb, #7c3aed)" , borderRadius: 2 }} />
-            <span style={{ fontWeight: 700, fontSize: 15, color: "#1e3a5f" }}>📊 Resultado del análisis</span>
-            <div style={{ height: 3, flex: 1, background: "linear-gradient(90deg, #7c3aed, #2563eb)", borderRadius: 2 }} />
-          </div>
-          {sections.map((s, i) => <Section key={i} title={s.title} content={s.content} />)}
-          <div style={{ marginTop: 16, padding: "10px 14px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, fontSize: 12, color: "#166534" }}>
-            ⚕️ <strong>Aviso:</strong> Este análisis es una herramienta de apoyo clínico. Las decisiones finales deben ser tomadas por un profesional sanitario con el contexto completo del paciente.
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+<div class="bloque">
+<h2>Propuestas</h2>
+<ul>
+<li>Intervención 1</li>
+<li>Intervención 2</li>
+</ul>
+</div>
+
+</body>
+</html>
